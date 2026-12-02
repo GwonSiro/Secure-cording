@@ -2,6 +2,7 @@
 import { Router } from "express";
 import bcrypt from "bcrypt";
 import { pool } from "../db/pool.js";
+import { randomBytes } from "node:crypto";
 
 export const authRouter = Router();
 
@@ -122,9 +123,31 @@ if (attempt && attempt.lockedUntil > 0 && attempt.lockedUntil <= now) {
     role: rows[0].role
   };
 
-  req.session.user = user;
-  res.cookie("lastLoginUser", JSON.stringify(user), { httpOnly: false });
-  res.json(user);
+
+  // [R13-1] 로그인 성공 시 기존 세션 ID를 재발급하여 세션 고정 공격을 방지한다.
+  req.session.regenerate((err) => {
+    if (err) {
+      return res.status(500).json({ message: "session regeneration failed" });
+    }
+
+    req.session.user = user;
+
+    // [R13-4] 사용자 정보는 별도 쿠키가 아닌 서버 세션에 저장한다.
+    res.json(user);
+  });
+
+});
+
+
+// [R13-5] 세션에 연결된 CSRF 토큰을 발급한다.
+authRouter.get("/csrf", (req, res) => {
+  const session = req.session as typeof req.session & { csrfToken?: string };
+
+  if (!session.csrfToken) {
+    session.csrfToken = randomBytes(32).toString("hex");
+  }
+
+  res.json({ csrfToken: session.csrfToken });
 });
 
 authRouter.get("/me", (req, res) => {
@@ -135,6 +158,15 @@ authRouter.get("/me", (req, res) => {
   res.json(req.session.user);
 });
 
+
+// [R13-2] 로그아웃 시 서버 세션을 폐기하고 세션 쿠키를 제거한다.
 authRouter.post("/logout", (req, res) => {
-  req.session.destroy(() => res.json({ message: "logout" }));
+  req.session.destroy((err) => {
+    if (err) {
+      return res.status(500).json({ message: "logout failed" });
+    }
+
+    res.clearCookie("connect.sid", { path: "/" });
+    res.json({ message: "logout" });
+  });
 });

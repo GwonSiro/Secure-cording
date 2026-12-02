@@ -9,11 +9,18 @@ const schemaPath = path.join(process.cwd(), "..", "db", "schema.sql");
 const uploadDir = path.join(process.cwd(), "uploads");
 
 async function main() {
+    // [R13-9] DB 비밀번호는 환경변수에서만 가져온다.
+  const dbPassword = process.env.DB_PASSWORD;
+
+  if (!dbPassword) {
+    throw new Error("DB_PASSWORD 환경변수가 설정되지 않았습니다.");
+  }
+
   const conn = await mysql.createConnection({
     host: process.env.DB_HOST ?? "localhost",
     port: Number(process.env.DB_PORT ?? 3306),
     user: process.env.DB_USER ?? "root",
-    password: process.env.DB_PASSWORD ?? "1234",
+    password: dbPassword,
     multipleStatements: true
   });
 
