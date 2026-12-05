@@ -112,8 +112,10 @@ postRouter.post("/", async (req, res) => {
     return res.status(401).json({ message: "not logged in" });
   }
 
-  const user = req.session.user as any;
-  const {title, content, userId} = req.body;
+    // <R12-2> 작성자는 서버 세션의 사용자로 결정
+  // 요청으로 전달된 userId를 무시하여 작성자 사칭을 방지
+  const user = req.session.user;
+  const {title, content} = req.body;
 
   // [게시글 등록]
   // 제목, 내용, 작성자 ID를 데이터베이스에 저장
@@ -123,7 +125,7 @@ postRouter.post("/", async (req, res) => {
   const [result]: any = await pool.execute(
     `INSERT INTO posts(user_id, title, content)
      VALUES (?, ?, ?)`,
-    [userId ?? user?.id ?? 1, title, content]
+    [user.id, title, content]
   );
   res.json({message: "created", id: result.insertId});
 });
@@ -145,7 +147,29 @@ postRouter.put("/:id", async (req, res) => {
     return res.status(400).json({ message: "Invalid post id" });
   }
 
-  const {title, content} = req.body;
+    const {title, content} = req.body;
+
+  // <R12-1> 게시글 작성자 조회
+  const actor = req.session.user;
+
+  const [rows]: any = await pool.execute(
+    "SELECT user_id FROM posts WHERE id=?",
+    [postId]
+  );
+
+  // <R12-1> 존재하지 않는 게시글 차단
+  if (!rows.length) {
+    return res.sendStatus(404);
+  }
+
+  // <R12-1> 작성자 또는 관리자만 수정 허용
+  // 다른 사용자의 게시글 무단 수정을 방지
+  if (
+    Number(rows[0].user_id) !== Number(actor.id) &&
+    actor.role !== "ADMIN"
+  ) {
+    return res.sendStatus(403);
+  }
 
   // [게시글 수정]
   // 해당 게시글의 제목과 내용을 변경
@@ -175,6 +199,28 @@ postRouter.delete("/:id", async (req, res) => {
     !Number.isSafeInteger(postId)
   ) {
     return res.status(400).json({ message: "Invalid post id" });
+  }
+
+    // <R12-1> 게시글 작성자 조회
+  const actor = req.session.user;
+
+  const [rows]: any = await pool.execute(
+    "SELECT user_id FROM posts WHERE id=?",
+    [postId]
+  );
+
+  // <R12-1> 존재하지 않는 게시글 차단
+  if (!rows.length) {
+    return res.sendStatus(404);
+  }
+
+  // <R12-1> 작성자 또는 관리자만 삭제 허용
+  // 다른 사용자의 게시글 무단 삭제를 방지
+  if (
+    Number(rows[0].user_id) !== Number(actor.id) &&
+    actor.role !== "ADMIN"
+  ) {
+    return res.sendStatus(403);
   }
 
   // [게시글 삭제]

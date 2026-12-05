@@ -6,7 +6,7 @@ export default function Admin({me}: {me: User | null}) {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [error, setError] = useState("");
 
-  async function load() {
+    async function load() {
     try {
       setUsers(await api<AdminUser[]>(`/api/admin/users?role=${me?.role ?? ""}`));
       setError("");

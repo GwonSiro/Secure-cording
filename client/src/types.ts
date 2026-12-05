@@ -33,6 +33,6 @@ export type Comment = {
   authorName: string;
 };
 
-export type AdminUser = User & {
-  password_hash: string;
-};
+// <R12-5> 관리자 회원 정보에서 비밀번호 해시 제거
+// 서버 응답과 프론트엔드 자료형을 일치시킴
+export type AdminUser = User;
