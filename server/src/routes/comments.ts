@@ -6,12 +6,24 @@ export const commentRouter = Router({mergeParams: true});
 
 commentRouter.get("/", async (req, res) => {
   const {postId} = req.params as Record<string, string>;
-  const [rows] = await pool.query(
+
+  // [R10-2] 게시글 ID는 양의 정수만 허용한다.
+  const id = Number(postId);
+
+  if (!/^[1-9]\d*$/.test(postId) || !Number.isSafeInteger(id)) {
+    return res.status(400).json({ message: "Invalid post id" });
+  }
+
+  // [R14-8] 기존 SQL Injection 방어 보완
+  // 게시글 ID를 SQL문에 직접 삽입하지 않고 바인딩 처리한다.
+  const [rows] = await pool.execute(
     `SELECT c.id, c.user_id, c.content, c.created_at, u.name AS authorName
      FROM comments c JOIN users u ON c.user_id=u.id
-     WHERE c.post_id=${postId}
-     ORDER BY c.id`
+     WHERE c.post_id=?
+     ORDER BY c.id`,
+    [id]
   );
+
   res.json(rows);
 });
 
@@ -23,13 +35,29 @@ commentRouter.post("/", async (req, res) => {
   }
 
   const {postId} = req.params as Record<string, string>;
-  const user = req.session.user as any;
+  const user = req.session.user;
   const {content} = req.body;
 
-  await pool.query(
+  // [R10-2] 게시글 ID는 양의 정수만 허용한다.
+  const id = Number(postId);
+
+  if (!/^[1-9]\d*$/.test(postId) || !Number.isSafeInteger(id)) {
+    return res.status(400).json({ message: "Invalid post id" });
+  }
+
+  // [R14-8] 댓글 내용의 자료형 및 빈 문자열 검증
+  if (typeof content !== "string" || content.trim().length === 0) {
+    return res.status(400).json({ message: "Invalid content" });
+  }
+
+  // [R14-8] 기존 SQL Injection 방어 보완
+  // 사용자 입력값을 SQL문과 분리하여 바인딩 처리한다.
+  await pool.execute(
     `INSERT INTO comments(post_id, user_id, content)
-     VALUES (${postId}, ${user?.id ?? 1}, '${content}')`
+     VALUES (?, ?, ?)`,
+    [id, user.id, content]
   );
+
   res.json({message: "created"});
 });
 
